@@ -1,0 +1,739 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Cadastro arbóreo</title>
+<meta name="theme-color" content="#1f4d33">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-192.png">
+<link rel="stylesheet" href="lib/leaflet.css">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:ital,wght@0,400;0,700;1,400&display=swap" rel="stylesheet">
+<style>
+/* VOICE: ferramenta de campo, direta, legível ao sol.
+   IDEA: prancheta de inventário florestal — ficha por árvore, placa numerada.
+   PICTURE: a própria ficha; mapa de pontos das placas.
+   COLOUR and TYPE: verde-mata dominante, papel claro, amarelo-ipê como acento; Atkinson Hyperlegible.
+   LAYOUT: uma coluna, barra fixa embaixo com ações; alvos de 48px. */
+:root{color-scheme:light dark;
+--bg:light-dark(#f6f5ef,#101712);--card:light-dark(#ffffff,#18221b);--ink:light-dark(#17221a,#e9efe8);
+--mute:light-dark(#5d6a60,#9aab9e);--line:light-dark(#d9ddd3,#2b3a2f);--mata:#1f4d33;--mata2:light-dark(#e3eee5,#203a2a);
+--ipe:#e5ad1c;--warn:light-dark(#b5520f,#f0a061);--warnbg:light-dark(#fde8d7,#3d2714);--bad:#b3261e}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.45 "Atkinson Hyperlegible",system-ui,sans-serif;overflow-x:clip;padding-bottom:84px}
+header{position:sticky;top:0;z-index:5;background:var(--mata);color:#fff;display:flex;align-items:center;gap:10px;padding:10px max(4vw,12px)}
+header h1{font-size:19px;margin:0;flex:1;line-height:1.2;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+header button{background:transparent;color:#fff;border:1px solid #ffffff55;border-radius:10px;min-height:40px;padding:0 12px;font:inherit;font-size:15px}
+#sync{font-size:13px;padding:3px 9px;border-radius:99px;background:#ffffff22;white-space:nowrap}
+#sync.pend{background:var(--ipe);color:#1b1b1b}
+main{max-width:760px;margin:0 auto;padding:14px max(4vw,12px)}
+.view{display:none}.view.on{display:block}
+h2{font-size:26px;line-height:1.1;margin:8px 0 12px;text-wrap:balance}
+h3{font-size:15px;margin:18px 0 6px;color:var(--mute);font-weight:700}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px;margin-bottom:10px}
+label{display:block;font-size:14px;color:var(--mute);margin:10px 0 4px}
+input,select,textarea{width:100%;font:inherit;font-size:17px;color:var(--ink);background:var(--card);border:1.5px solid var(--line);border-radius:10px;min-height:48px;padding:8px 12px}
+textarea{min-height:70px}
+input:focus,select:focus,textarea:focus,button:focus-visible{outline:3px solid var(--ipe);outline-offset:1px}
+button{font:inherit;cursor:pointer}
+.btn{min-height:48px;border-radius:12px;border:1.5px solid var(--mata);background:var(--card);color:var(--ink);padding:0 16px;font-weight:700}
+.btn.pri{background:var(--mata);color:#fff}
+.btn.ipe{background:var(--ipe);border-color:var(--ipe);color:#1b1b1b}
+.btn.sm{min-height:40px;font-size:15px;padding:0 12px}
+.btn.del{border-color:var(--bad);color:var(--bad)}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.g3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.g2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.chips{display:flex;flex-wrap:wrap;gap:6px}
+.chip{min-height:40px;border-radius:99px;border:1.5px solid var(--line);background:var(--card);color:var(--ink);padding:0 14px;font-size:15px}
+.chip.on{background:var(--mata);border-color:var(--mata);color:#fff}
+.muted{color:var(--mute);font-size:14px}
+.sp{font-style:italic}
+.out{background:var(--warnbg);border-color:var(--warn)!important}
+.warn{color:var(--warn);font-size:14px;margin-top:4px}
+.sug{border:1.5px solid var(--line);border-radius:10px;margin-top:4px;background:var(--card);overflow:hidden}
+.sug button{display:block;width:100%;text-align:left;border:0;border-bottom:1px solid var(--line);background:none;color:var(--ink);padding:9px 12px;min-height:48px}
+.sug button:last-child{border-bottom:0}
+.sug small{display:block;color:var(--mute);font-style:normal}
+.res{background:var(--mata2);border-radius:10px;padding:8px 12px;margin-top:6px;font-size:15px}
+.calc{display:flex;gap:16px;flex-wrap:wrap;background:var(--mata2);border-radius:10px;padding:10px 12px;margin-top:8px}
+.calc b{font-size:22px;display:block;line-height:1.1}
+.stem{display:grid;grid-template-columns:2.2em minmax(0,1fr) auto auto;gap:6px;align-items:center;margin-bottom:6px}
+.seg{display:flex;border:1.5px solid var(--mata);border-radius:10px;overflow:hidden}
+.seg button{border:0;background:var(--card);color:var(--ink);min-height:44px;padding:0 10px;font-size:14px;font-weight:700}
+.seg button.on{background:var(--mata);color:#fff}
+.x{width:44px;min-height:44px;border-radius:10px;border:1.5px solid var(--line);background:var(--card);color:var(--mute);font-size:20px}
+.thumbs{display:grid;grid-template-columns:repeat(auto-fill,minmax(92px,1fr));gap:8px;margin-top:8px}
+.thumbs figure{margin:0;position:relative;aspect-ratio:1;border-radius:10px;overflow:hidden;background:var(--mata2)}
+.thumbs img{width:100%;height:100%;object-fit:cover;display:block}
+.thumbs figcaption{position:absolute;left:4px;bottom:4px;font-size:11px;background:#000a;color:#fff;border-radius:6px;padding:1px 5px}
+.thumbs .x{position:absolute;top:4px;right:4px;width:32px;min-height:32px;font-size:16px;background:#000a;color:#fff;border:0}
+.list{list-style:none;margin:0;padding:0}
+.list li{display:grid;grid-template-columns:3.3em minmax(0,1fr) auto;gap:10px;align-items:center;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:10px 12px;margin-bottom:6px;cursor:pointer}
+.pl{font-size:20px;font-weight:700;text-align:right;font-variant-numeric:tabular-nums}
+.li-t{overflow:hidden}.li-t div{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.li-n{text-align:right;font-size:14px;color:var(--mute);white-space:nowrap;font-variant-numeric:tabular-nums}
+.stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;margin-bottom:10px}
+.stats div{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:8px;text-align:center}
+.stats b{display:block;font-size:22px;line-height:1.1}
+.stats span{font-size:12px;color:var(--mute)}
+nav.bar{position:fixed;left:0;right:0;bottom:0;z-index:5;background:var(--card);border-top:1px solid var(--line);display:none;padding:8px max(3vw,8px) calc(8px + env(safe-area-inset-bottom))}
+nav.bar.on{display:flex;gap:6px}
+nav.bar button{flex:1;min-height:52px;border-radius:12px;border:0;background:transparent;color:var(--ink);font-size:14px;font-weight:700}
+nav.bar button.on{background:var(--mata2)}
+nav.bar button.add{background:var(--ipe);color:#1b1b1b;font-size:16px}
+.fig{position:relative;height:min(70vh,560px);background:var(--card);border:1px solid var(--line);border-radius:14px;overflow:hidden}
+#map{position:absolute;inset:0}.leaflet-tooltip.lbl{background:transparent;border:0;box-shadow:none;padding:0 0 0 2px;font:700 11px "Atkinson Hyperlegible",sans-serif;color:#111;text-shadow:0 0 3px #fff,0 0 3px #fff}.leaflet-tooltip.lbl:before{display:none}
+.gps{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:6px}.gps b{font-size:15px}.dot{width:12px;height:12px;border-radius:50%;background:#8a8f8b;flex:none}.dot.ok{background:#2f8f4e}.dot.med{background:#e5ad1c}.dot.bad{background:#c62f24}
+.leg{display:flex;gap:14px;flex-wrap:wrap;font-size:14px;margin:8px 0}
+.leg i{display:inline-block;width:12px;height:12px;border-radius:50%;margin-right:5px;vertical-align:-1px}
+.empty{text-align:center;padding:30px 10px;color:var(--mute)}
+#dlg{position:fixed;inset:0;background:#0008;z-index:20;display:none;align-items:flex-end;justify-content:center;padding:12px}
+#dlg.on{display:flex}
+#dlg .card{width:100%;max-width:560px;max-height:85vh;overflow:auto;margin:0}
+#toast{position:fixed;left:50%;bottom:96px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:12px;z-index:30;opacity:0;transition:opacity .2s;pointer-events:none;max-width:90vw;text-align:center;font-size:15px}
+#toast.on{opacity:1}
+@media(prefers-reduced-motion:reduce){#toast{transition:none}}
+.hide{display:none!important}
+.sticky-save{position:sticky;bottom:84px;background:linear-gradient(transparent,var(--bg) 30%);padding-top:14px}
+@media(max-width:420px){.stats b{font-size:19px}h2{font-size:23px}}
+</style>
+</head>
+<body>
+<header>
+  <button id="back" class="hide" aria-label="Voltar">‹ Voltar</button>
+  <h1 id="ttl">Cadastro arbóreo</h1>
+  <span id="sync">no celular</span>
+</header>
+<main>
+  <div id="banner" class="card out hide"></div>
+
+  <section id="v-proj" class="view on">
+    <h2>Levantamentos</h2>
+    <ul id="projList" class="list"></ul>
+    <div class="card">
+      <h3 style="margin-top:0">Novo levantamento</h3>
+      <label for="pNome">Nome / área</label><input id="pNome" placeholder="Ex.: Parque Horto do Ipê">
+      <div class="g2">
+        <div><label for="pData">Data</label><input id="pData" type="date"></div>
+        <div><label for="pMed">Medida padrão do tronco</label><select id="pMed"><option>CAP</option><option>DAP</option></select></div>
+      </div>
+      <label for="pEq">Equipe</label><input id="pEq" placeholder="Responsável técnico, auxiliares">
+      <div class="row" style="margin-top:12px"><button class="btn pri" id="pCriar">Criar levantamento</button></div>
+    </div>
+    <div class="card">
+      <h3 style="margin-top:0">Backup</h3>
+      <p class="muted" id="bInfoP">Os dados ficam só neste celular.</p>
+      <div class="row"><button class="btn ipe sm" id="bFazerP">Fazer backup</button><label class="btn sm" style="display:inline-flex;align-items:center;color:var(--ink);margin:0">Restaurar<input id="bRestP" type="file" accept=".zip" class="hide"></label></div>
+      <p class="muted" style="margin-bottom:0">Para instalar: no menu do navegador, “Adicionar à tela inicial”.</p>
+    </div>
+  </section>
+
+  <section id="v-lista" class="view">
+    <div class="stats" id="stats"></div>
+    <input id="busca" type="search" placeholder="Buscar placa, espécie ou nome popular">
+    <div class="chips" id="filtros" style="margin:8px 0"></div>
+    <ul id="arvList" class="list"></ul>
+  </section>
+
+  <section id="v-ficha" class="view">
+    <h2 id="fTit">Nova árvore</h2>
+    <div class="card">
+      <div class="g2">
+        <div><label for="fPlaca">Placa</label><input id="fPlaca" inputmode="numeric" autocomplete="off"></div>
+        <div><label>&nbsp;</label><div id="fPlacaW" class="warn"></div></div>
+      </div>
+      <label for="fEsp">Espécie</label>
+      <input id="fEsp" autocomplete="off" autocapitalize="sentences" placeholder="Digite nome científico ou popular">
+      <div id="fSug" class="sug hide"></div>
+      <div id="fRes"></div>
+      <div id="fUlt" class="chips" style="margin-top:6px"></div>
+    </div>
+
+    <div class="card">
+      <h3 style="margin-top:0">Medidas (m)</h3>
+      <div class="g3">
+        <div><label for="fAlt">Altura</label><input id="fAlt" inputmode="decimal"></div>
+        <div><label for="fFus">Fuste</label><input id="fFus" inputmode="decimal"></div>
+        <div><label for="fCop">Copa</label><input id="fCop" inputmode="decimal"></div>
+      </div>
+      <div id="fMedW" class="warn"></div>
+      <h3>Troncos (cm)</h3>
+      <div id="fStems"></div>
+      <div class="row"><button class="btn sm" id="fAddStem">+ Tronco</button></div>
+      <div class="calc" id="fCalc"></div>
+    </div>
+
+    <div class="card">
+      <h3 style="margin-top:0">Fitossanitário</h3>
+      <div class="chips" id="fFito"></div>
+      <label for="fObs">Observações</label>
+      <textarea id="fObs"></textarea>
+      <div class="chips" id="fObsQ" style="margin-top:6px"></div>
+    </div>
+
+    <div class="card">
+      <h3 style="margin-top:0">Fotos</h3>
+      <div class="row">
+        <label class="btn pri" style="display:inline-flex;align-items:center;margin:0;color:#fff">Câmera<input id="fCam" type="file" accept="image/*" capture="environment" class="hide"></label>
+        <label class="btn" style="display:inline-flex;align-items:center;margin:0;color:var(--ink)">Galeria<input id="fGal" type="file" accept="image/*" multiple class="hide"></label>
+      </div>
+      <div class="thumbs" id="fFotos"></div>
+    </div>
+
+    <div class="card">
+      <h3 style="margin-top:0">Localização</h3>
+      <div class="gps"><span class="dot" id="gDot"></span><b id="gTxt">GPS parado</b></div>
+      <div class="row"><button class="btn pri sm" id="gBtn">Ligar GPS</button><button class="btn sm" id="gFix">Fixar ponto</button><label class="muted" style="display:flex;gap:6px;align-items:center;margin:0"><input type="checkbox" id="gAuto" style="width:22px;min-height:22px"> ligar sozinho em nova árvore</label></div>
+      <div class="g2">
+        <div><label for="fLat">Latitude</label><input id="fLat" inputmode="decimal" placeholder="-23.5"></div>
+        <div><label for="fLon">Longitude</label><input id="fLon" inputmode="decimal" placeholder="-46.6"></div>
+      </div>
+      <label for="fCoord">Colar coordenada (Google Maps etc.)</label>
+      <input id="fCoord" placeholder="-23.4567, -46.5678">
+      <div class="muted" id="fGpsSrc" style="margin-top:4px"></div>
+    </div>
+
+    <div class="sticky-save row">
+      <button class="btn pri" id="fSalvar" style="flex:2">Salvar e próxima</button>
+      <button class="btn" id="fSalvarS" style="flex:1">Salvar</button>
+    </div>
+    <div class="row" style="margin-top:10px"><button class="btn del sm hide" id="fExcluir">Excluir árvore</button></div>
+  </section>
+
+  <section id="v-mapa" class="view">
+    <h2>Mapa das placas</h2>
+    <div class="leg"><span><i style="background:#2f8f4e"></i>Nativa</span><span><i style="background:#e5ad1c"></i>Exótica</span><span><i style="background:#c62f24"></i>Invasora em SP</span><span><i style="background:#8a8f8b"></i>Morta / indet.</span></div>
+    <div class="row" style="margin-bottom:8px"><button class="btn sm" id="mBase">Satélite</button><button class="btn sm" id="mEu">Minha posição</button></div>
+    <div class="fig"><div id="map"></div></div>
+    <p class="muted" id="mapInfo"></p>
+  </section>
+
+  <section id="v-exp" class="view">
+    <h2>Exportar e importar</h2>
+    <div class="card">
+      <h3 style="margin-top:0">Planilha (.xlsx)</h3>
+      <p class="muted">Abas <b>cadastramento</b> (modelo completo, com DAP, área basal e DAP equivalente) e <b>campo</b> (mesmo layout da sua planilha de campo).</p>
+      <button class="btn pri" id="eXlsx">Baixar planilha</button>
+    </div>
+    <div class="card">
+      <h3 style="margin-top:0">Fotos (.zip)</h3>
+      <p class="muted">Arquivos nomeados por placa (placa_012_1.jpg), prontos para o relatório fotográfico.</p>
+      <button class="btn" id="eZip">Baixar fotos</button>
+    </div>
+    <div class="card">
+      <h3 style="margin-top:0">Pontos (.kml)</h3>
+      <p class="muted">Arquivo .kml dentro de um .zip; abre no Google Earth e no QGIS.</p>
+      <button class="btn" id="eKml">Baixar KML</button>
+    </div>
+    <div class="card">
+      <h3 style="margin-top:0">Importar planilha de campo</h3>
+      <p class="muted">Lê a aba <b>campo</b> (Placa, Espécie, Altura, Fuste, Copa, Fitossanitário, Observações, CAP/Tronco 1…, DAP medido). Placas que já existem são ignoradas.</p>
+      <label class="btn" style="display:inline-flex;align-items:center;color:var(--ink)">Escolher arquivo<input id="eImp" type="file" accept=".xlsx,.xls" class="hide"></label>
+    </div>
+    <div class="card" style="border-color:var(--ipe);border-width:2px">
+      <h3 style="margin-top:0">Backup (todos os levantamentos e fotos)</h3>
+      <p class="muted" id="bInfo">Os dados ficam só neste celular. Faça backup ao fim de cada dia de campo e guarde o arquivo no Drive ou no computador.</p>
+      <div class="row"><button class="btn ipe" id="bFazer">Fazer backup (.zip)</button><label class="btn" style="display:inline-flex;align-items:center;color:var(--ink);margin:0">Restaurar backup<input id="bRest" type="file" accept=".zip" class="hide"></label></div>
+    </div>
+    <div class="card hide" id="eCopyBox">
+      <h3 style="margin-top:0">Sem download neste aplicativo</h3>
+      <p class="muted">Copie a tabela (CSV) e cole numa planilha, ou abra esta página no navegador do computador.</p>
+      <button class="btn" id="eCopy">Copiar CSV</button>
+    </div>
+    <div class="card">
+      <h3 style="margin-top:0">Levantamento</h3>
+      <div id="eInfo" class="muted"></div>
+      <div class="row" style="margin-top:8px"><button class="btn sm" id="eEditP">Editar dados</button><button class="btn sm del" id="eDelP">Excluir levantamento</button></div>
+    </div>
+  </section>
+</main>
+
+<nav class="bar" id="bar">
+  <button data-v="lista">Árvores</button>
+  <button class="add" id="bNova">+ Árvore</button>
+  <button data-v="mapa">Mapa</button>
+  <button data-v="exp">Exportar</button>
+</nav>
+<div id="dlg"><div class="card" id="dlgBox"></div></div>
+<div id="toast" role="status"></div>
+
+<script src="lib/leaflet.js"></script>
+<script>
+{
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const norm = s => String(s ?? '').normalize('NFD').replace(/[̀-ͯ]/g,'').toLowerCase().trim();
+const num = v => { if (v === null || v === undefined) return null; const s = String(v).trim().replace(/\s+/g,'.').replace(',', '.'); if (s === '') return null; const n = Number(s); return isFinite(n) ? n : null; };
+const fmt = (n, d=1) => n == null ? '–' : n.toLocaleString('pt-BR', {minimumFractionDigits:d, maximumFractionDigits:d});
+const uid = () => (crypto.randomUUID ? crypto.randomUUID() : Date.now().toString(36) + Math.random().toString(36).slice(2)).replace(/-/g,'').slice(0,20);
+const toast = (m, ms=2200) => { const t=$('toast'); t.textContent=m; t.classList.add('on'); clearTimeout(t._h); t._h=setTimeout(()=>t.classList.remove('on'), ms); };
+const FITO = ['bom','regular','ruim','morta'];
+const OBSQ = ['GLTC','senescente','desequilibrada','rebrota','caída','ponteiro quebrado','oca','cupim','fiação'];
+const LS = { get(k, d){ try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } }, set(k, v){ try { localStorage.setItem(k, JSON.stringify(v)); } catch {} } };
+
+const S = { esp:[], espK:new Map(), extra:[], projetos:[], pid:null, proj:null, arv:[], view:'proj', ed:null, filtro:'todas', ultEsp:[] };
+
+/* ---------- banco local (IndexedDB) ---------- */
+let idb = null;
+function openIdb(){ return new Promise((res, rej) => { const r = indexedDB.open('cadastro_arboreo', 1);
+  r.onupgradeneeded = () => { const d = r.result; d.createObjectStore('projetos', {keyPath:'id'}); const a = d.createObjectStore('arvores', {keyPath:'id'}); a.createIndex('pid', 'pid'); d.createObjectStore('fotos', {keyPath:'id'}); d.createObjectStore('extra', {keyPath:'k'}); };
+  r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); }); }
+function tx(store, mode, fn){ return new Promise((res, rej) => { const t = idb.transaction(store, mode); const st = t.objectStore(store); let out; const r = fn(st); if (r) r.onsuccess = () => { out = r.result; }; t.oncomplete = () => res(out); t.onerror = () => rej(t.error); t.onabort = () => rej(t.error); }); }
+const DB = {
+  all: s => tx(s, 'readonly', st => st.getAll()),
+  get: (s, id) => tx(s, 'readonly', st => st.get(id)),
+  put: (s, o) => tx(s, 'readwrite', st => st.put(o)),
+  del: (s, id) => tx(s, 'readwrite', st => st.delete(id)),
+  arvDe: pid => tx('arvores', 'readonly', st => st.index('pid').getAll(pid)),
+};
+async function guardar(store, obj){ try { await DB.put(store, obj); return true; } catch(e){ toast('Não foi possível salvar: ' + (e?.name === 'QuotaExceededError' ? 'memória cheia — faça backup e apague fotos antigas' : (e?.message || e)), 5000); return false; } }
+
+/* ---------- espécies ---------- */
+function rebuildEsp(){ S.espK = new Map(); for (const e of [...S.esp, ...S.extra]) S.espK.set(norm(e.k), e); }
+const resolve = k => k ? S.espK.get(norm(k)) || null : null;
+function buscaEsp(q){
+  const n = norm(q); if (n.length < 2) return [];
+  const r = [];
+  for (const e of [...S.esp, ...S.extra]){
+    const kk = norm(e.k), pp = norm(e.p), nn = norm(e.n);
+    const sc = kk === n ? 0 : pp === n ? 1 : kk.startsWith(n) ? 2 : pp.startsWith(n) ? 3 : kk.split(' ').some(w => w.startsWith(n)) ? 4 : (kk.includes(n) || pp.includes(n) || nn.includes(n)) ? 5 : -1;
+    if (sc >= 0) r.push([sc, e]);
+  }
+  r.sort((x, y) => x[0] - y[0] || (x[1].s ? 1 : 0) - (y[1].s ? 1 : 0) || x[1].k.localeCompare(y[1].k));
+  const vist = new Set(), out = [];
+  for (const [, e] of r){ const alvo = norm(e.s || e.k); if (vist.has(alvo)) continue; vist.add(alvo); out.push(e); if (out.length >= 8) break; }
+  return out;
+}
+const catOrig = e => { if (!e) return 'x'; const o = norm(e.o); if (e.f === '—' || !o) return 'x'; if (o.includes('invasora')) return 'inv'; if (o.startsWith('exotica')) return 'exo'; return 'nat'; };
+const COR = {nat:'#2f8f4e', exo:'#e5ad1c', inv:'#c62f24', x:'#8a8f8b'};
+
+/* ---------- cálculos ---------- */
+function daps(t){ return (t.troncos||[]).map(s => { const v = num(s.v); if (v == null || v <= 0) return null; return s.t === 'DAP' ? v : v/Math.PI; }).filter(v => v != null); }
+function calc(t){ const d = daps(t); if (!d.length) return {n:0, ab:null, deq:null, d}; const ab = Math.PI/4*d.reduce((s,x)=>s+x*x,0); return {n:d.length, ab, deq:Math.sqrt(4*ab/Math.PI), d}; }
+function avisos(t){
+  const w = [], h = num(t.alt), f = num(t.fus), c = calc(t);
+  if (h != null && h > 45) w.push('altura acima de 45 m');
+  if (h != null && f != null && f > h) w.push('fuste maior que a altura');
+  if (c.deq != null && h != null && h > 20 && c.deq < 8) w.push('altura alta para o diâmetro');
+  if (c.deq != null && h != null && h < 3 && c.deq > 40) w.push('diâmetro alto para a altura');
+  if ((t.troncos||[]).some(s => { const v = num(s.v); return v != null && (s.t==='CAP' ? v > 900 : v > 300); })) w.push('tronco com valor muito alto');
+  return w;
+}
+
+/* ---------- navegação ---------- */
+function show(v){
+  if (S.view === 'ficha' && v !== 'ficha') gpsStop();
+  S.view = v; for (const s of document.querySelectorAll('.view')) s.classList.toggle('on', s.id === 'v-'+v);
+  $('bar').classList.toggle('on', v !== 'proj');
+  for (const b of document.querySelectorAll('#bar [data-v]')) b.classList.toggle('on', b.dataset.v === v);
+  $('back').classList.toggle('hide', v === 'proj');
+  $('ttl').textContent = v === 'proj' ? 'Cadastro arbóreo' : (S.proj?.nome || 'Levantamento');
+  if (v === 'lista') renderLista(); if (v === 'mapa') renderMapa(); if (v === 'exp') renderExp(); if (v === 'proj') renderProj();
+  scrollTo(0,0);
+}
+let _saidaOk = false;
+$('back').onclick = () => {
+  if (S.view === 'ficha'){ if (fichaSuja() && !_saidaOk){ dialog('Sair sem salvar?', 'As alterações desta ficha serão perdidas.', [['Continuar editando',null],['Sair', () => { _saidaOk = true; $('back').click(); }, 'del']]); return; } _saidaOk = false; descartarFotosNovas(); S.ed = null; show('lista'); }
+  else if (S.view !== 'proj'){ S.pid = null; S.proj = null; S.arv = []; show('proj'); }
+};
+for (const b of document.querySelectorAll('#bar [data-v]')) b.onclick = () => { if (S.view === 'ficha' && fichaSuja()) { dialog('Sair sem salvar?', 'As alterações desta ficha serão perdidas.', [['Continuar editando',null],['Sair', () => { descartarFotosNovas(); S.ed = null; show(b.dataset.v); }, 'del']]); return; } show(b.dataset.v); };
+$('bNova').onclick = () => { if (S.view === 'ficha' && fichaSuja()) return toast('Salve a ficha aberta antes'); abrirFicha(null); };
+history.pushState(null, ''); addEventListener('popstate', () => { if (S.view === 'proj' && !$('dlg').classList.contains('on')) { history.back(); return; } history.pushState(null, ''); if ($('dlg').classList.contains('on')) $('dlg').classList.remove('on'); else $('back').click(); });
+
+function dialog(tit, txt, btns, html){
+  const box = $('dlgBox'); box.innerHTML = `<h3 style="margin-top:0;font-size:19px;color:var(--ink)">${esc(tit)}</h3>${txt?`<p class="muted">${esc(txt)}</p>`:''}${html||''}<div class="row" style="margin-top:14px;justify-content:flex-end" id="dlgB"></div>`;
+  for (const [l, fn, cls] of btns){ const b = document.createElement('button'); b.className = 'btn sm ' + (cls||''); b.textContent = l; b.onclick = async () => { if (fn && (await fn()) === false) return; $('dlg').classList.remove('on'); }; $('dlgB').appendChild(b); }
+  $('dlg').classList.add('on');
+}
+$('dlg').onclick = e => { if (e.target.id === 'dlg') $('dlg').classList.remove('on'); };
+
+/* ---------- levantamentos ---------- */
+async function carregarProj(){ S.projetos = ((await DB.all('projetos')) || []).sort((a,b) => (b.data||'').localeCompare(a.data||'') || (b.criado||0)-(a.criado||0)); }
+function renderProj(){
+  const ul = $('projList');
+  if (!S.projetos.length){ ul.innerHTML = `<li class="empty" style="display:block;cursor:default">Nenhum levantamento ainda.</li>`; }
+  else ul.innerHTML = S.projetos.map(p => `<li data-id="${esc(p.id)}"><span class="pl" style="font-size:15px">${esc((p.data||'').split('-').reverse().slice(0,2).join('/'))}</span><div class="li-t"><div><b>${esc(p.nome)}</b></div><div class="muted">${esc(p.equipe||'')}${p.equipe?' · ':''}${esc(p.medida||'CAP')}</div></div><span class="li-n">›</span></li>`).join('');
+  for (const li of ul.querySelectorAll('li[data-id]')) li.onclick = () => abrirProj(li.dataset.id);
+  infoBackup();
+}
+$('pData').value = new Date().toISOString().slice(0,10);
+$('pCriar').onclick = async () => {
+  const nome = $('pNome').value.trim(); if (!nome) return toast('Dê um nome ao levantamento');
+  const d = {id:uid(), nome, data:$('pData').value, equipe:$('pEq').value.trim(), medida:$('pMed').value, criado:Date.now()};
+  if (!(await guardar('projetos', d))) return;
+  $('pNome').value=''; $('pEq').value=''; await carregarProj(); abrirProj(d.id);
+};
+async function abrirProj(id){ S.pid = id; S.proj = S.projetos.find(p => p.id === id) || {nome:'Levantamento'}; S.arv = (await DB.arvDe(id)) || []; show('lista'); }
+const ordena = a => [...a].sort((x,y) => (num(x.placa)??1e9) - (num(y.placa)??1e9) || String(x.placa).localeCompare(String(y.placa)));
+
+/* ---------- lista ---------- */
+function renderLista(){
+  const a = S.arv, sp = new Set(), cat = {nat:0, exo:0, inv:0, x:0};
+  for (const t of a){ const e = resolve(t.esp); if (e && e.f !== '—') sp.add(e.s || e.k); cat[catOrig(e)]++; }
+  $('stats').innerHTML = [[a.length,'árvores'],[sp.size,'espécies'],[a.length? Math.round(100*cat.nat/a.length)+'%':'–','nativas'],[a.filter(t=>(t.fotos||[]).length).length,'com foto']].map(([b,s])=>`<div><b>${esc(b)}</b><span>${esc(s)}</span></div>`).join('');
+  const F = [['todas','Todas'],['fora','Fora da lista'],['aviso','Com aviso'],['semfoto','Sem foto'],['semcoord','Sem coordenada']];
+  $('filtros').innerHTML = F.map(([k,l]) => `<button class="chip ${S.filtro===k?'on':''}" data-f="${k}">${l}</button>`).join('');
+  for (const b of $('filtros').querySelectorAll('button')) b.onclick = () => { S.filtro = b.dataset.f; renderLista(); };
+  const q = norm($('busca').value);
+  const lst = ordena(a).filter(t => {
+    const e = resolve(t.esp);
+    if (S.filtro==='fora' && (e || !t.esp)) return false;
+    if (S.filtro==='aviso' && !avisos(t).length) return false;
+    if (S.filtro==='semfoto' && (t.fotos||[]).length) return false;
+    if (S.filtro==='semcoord' && t.lat != null && t.lon != null) return false;
+    if (!q) return true;
+    return norm(t.placa) === q || norm(t.esp).includes(q) || (e && (norm(e.p).includes(q) || norm(e.n).includes(q)));
+  });
+  if (!lst.length){ $('arvList').innerHTML = `<li class="empty" style="display:block;cursor:default">${a.length ? 'Nada com esse filtro.' : 'Nenhuma árvore ainda. Toque em “+ Árvore”.'}</li>`; return; }
+  $('arvList').innerHTML = lst.map(t => {
+    const e = resolve(t.esp), c = calc(t), w = avisos(t), nf = (t.fotos||[]).length;
+    const nome = e ? (e.f==='—' ? esc(e.n) : `<span class="sp">${esc(e.s||e.k)}</span>`) : (t.esp ? `<span class="sp" style="color:var(--warn)">${esc(t.esp)}</span>` : '<span class="muted">sem espécie</span>');
+    return `<li data-id="${esc(t.id)}" ${!e && t.esp ? 'class="out"' : ''}><span class="pl">${esc(t.placa)}</span><div class="li-t"><div>${nome}</div><div class="muted">${esc(e?.p||'')}${w.length?`${e?.p?' · ':''}<span style="color:var(--warn)">⚠ ${esc(w[0])}</span>`:''}</div></div><span class="li-n">${c.deq!=null?fmt(c.deq)+' cm':'–'}<br>${t.alt!=null&&t.alt!==''?esc(fmt(num(t.alt)))+' m':''}${nf?` · ${nf} 📷`:''}${t.lat!=null?' · 📍':''}</span></li>`;
+  }).join('');
+  for (const li of $('arvList').querySelectorAll('li[data-id]')) li.onclick = () => abrirFicha(li.dataset.id);
+}
+$('busca').oninput = () => renderLista();
+
+/* ---------- ficha ---------- */
+let fichaOrig = '';
+const fichaSuja = () => S.ed && JSON.stringify(colher()) !== fichaOrig;
+function proxPlaca(){ const ns = S.arv.map(t => num(t.placa)).filter(n => n != null); return ns.length ? Math.max(...ns) + 1 : 1; }
+function abrirFicha(id, base){
+  const t = id ? structuredClone(S.arv.find(a => a.id === id)) : {id:uid(), pid:S.pid, placa: base?.placa ?? proxPlaca(), esp:'', alt:null, fus:null, cop:null, fito:'', obs:'', troncos:[{v:'', t:S.proj?.medida||'CAP'}], fotos:[], lat:null, lon:null, acc:null, gps:''};
+  S.ed = t; t._novo = !id; t._fotosNovas = []; t._fotosDel = [];
+  $('fTit').textContent = id ? `Placa ${t.placa}` : 'Nova árvore';
+  $('fPlaca').value = t.placa ?? ''; $('fEsp').value = t.esp || ''; $('fAlt').value = t.alt ?? ''; $('fFus').value = t.fus ?? ''; $('fCop').value = t.cop ?? '';
+  $('fObs').value = t.obs || ''; $('fLat').value = t.lat ?? ''; $('fLon').value = t.lon ?? ''; $('fCoord').value = '';
+  $('fGpsSrc').textContent = t.gps ? 'Coordenada: ' + t.gps + (t.acc != null ? ` (± ${Math.round(t.acc)} m)` : '') : '';
+  $('fExcluir').classList.toggle('hide', !id);
+  if (!t.troncos || !t.troncos.length) t.troncos = [{v:'', t:S.proj?.medida||'CAP'}];
+  renderEspRes(); renderStems(); renderFito(); renderFotos(); renderUlt(); chkPlaca(); renderMedW(); gpsUI();
+  show('ficha'); fichaOrig = JSON.stringify(colher());
+  if (!id && $('gAuto').checked) gpsStart();
+  if (!id) setTimeout(() => $('fEsp').focus(), 60);
+}
+function colher(){
+  const t = S.ed; if (!t) return {};
+  return {placa: $('fPlaca').value.trim(), esp: $('fEsp').value.trim(), alt: num($('fAlt').value), fus: num($('fFus').value), cop: num($('fCop').value),
+    fito: t.fito || '', obs: $('fObs').value.trim(), troncos: t.troncos.filter(s => num(s.v) != null).map(s => ({v:num(s.v), t:s.t})),
+    fotos: t.fotos.map(f => ({id:f.id})), lat: num($('fLat').value), lon: num($('fLon').value), acc: t.acc ?? null, gps: t.gps || ''};
+}
+function renderEspRes(){
+  const v = $('fEsp').value.trim(), e = resolve(v), box = $('fRes');
+  $('fEsp').classList.toggle('out', !!v && !e);
+  if (!v){ box.innerHTML = ''; return; }
+  if (!e){ box.innerHTML = `<div class="warn">Fora da lista — será salvo como digitado.</div><div class="row" style="margin-top:6px"><button class="btn sm" id="fAddEsp">Adicionar à lista</button></div>`; $('fAddEsp').onclick = () => novaEsp(v); return; }
+  box.innerHTML = `<div class="res"><span class="sp">${esc(e.n)}</span> · ${esc(e.f)}<br>${esc(e.p||'')}${e.p?' · ':''}${esc(e.o||'')}${e.a?` · ameaça: ${esc(e.a)}`:''}${e.s?`<br><span class="muted">sinônimo/nome de campo → ${esc(e.s)}</span>`:''}</div>`;
+}
+$('fEsp').oninput = () => {
+  const r = buscaEsp($('fEsp').value), box = $('fSug');
+  renderEspRes();
+  if (!r.length){ box.classList.add('hide'); return; }
+  box.innerHTML = r.map((e,i) => `<button data-i="${i}"><span class="sp">${esc(e.k)}</span><small>${esc(e.p||'')}${e.s?' → '+esc(e.s):''}</small></button>`).join('');
+  box.classList.remove('hide');
+  for (const b of box.querySelectorAll('button')) b.onclick = () => { const e = r[+b.dataset.i]; $('fEsp').value = e.s || e.k; box.classList.add('hide'); renderEspRes(); $('fAlt').focus(); };
+};
+$('fEsp').onblur = () => setTimeout(() => $('fSug').classList.add('hide'), 200);
+function renderUlt(){
+  const u = S.ultEsp.filter(k => k && k !== $('fEsp').value).slice(0,4);
+  $('fUlt').innerHTML = u.map(k => `<button class="chip" data-k="${esc(k)}"><span class="sp">${esc(k)}</span></button>`).join('');
+  for (const b of $('fUlt').querySelectorAll('button')) b.onclick = () => { $('fEsp').value = b.dataset.k; renderEspRes(); renderUlt(); };
+}
+function novaEsp(k){
+  dialog('Adicionar espécie à lista', 'Fica disponível no autocompletar de todos os levantamentos.', [['Cancelar',null],['Adicionar', async () => {
+    const d = {k, n:$('nN').value.trim()||k, f:$('nF').value.trim(), p:$('nP').value.trim(), o:$('nO').value, a:'a conferir'};
+    if (!(await guardar('extra', d))) return false; S.extra = S.extra.filter(e => norm(e.k)!==norm(k)); S.extra.push(d); rebuildEsp(); renderEspRes(); toast('Espécie adicionada');
+  }, 'pri']], `<label for="nN">Nome com autoria</label><input id="nN" value="${esc(k)}"><label for="nF">Família</label><input id="nF"><label for="nP">Nome popular</label><input id="nP"><label for="nO">Origem</label><select id="nO"><option>Nativa</option><option>Exótica</option><option>Nativa do Brasil (sem ocorrência natural em SP; cultivada)</option></select>`);
+}
+function chkPlaca(){ const p = $('fPlaca').value.trim(); const dup = p && S.arv.some(a => a.id !== S.ed?.id && String(a.placa) === p); $('fPlacaW').textContent = dup ? '⚠ placa já usada' : ''; $('fPlaca').classList.toggle('out', !!dup); }
+$('fPlaca').oninput = chkPlaca;
+function renderStems(){
+  const t = S.ed;
+  $('fStems').innerHTML = t.troncos.map((s,i) => `<div class="stem"><span class="muted" style="text-align:right">${i+1}</span><input inputmode="decimal" data-i="${i}" value="${esc(s.v ?? '')}" aria-label="Tronco ${i+1}"><div class="seg" data-i="${i}"><button class="${s.t==='CAP'?'on':''}" data-t="CAP">CAP</button><button class="${s.t==='DAP'?'on':''}" data-t="DAP">DAP</button></div><button class="x" data-i="${i}" aria-label="Remover tronco">×</button></div>`).join('');
+  for (const inp of $('fStems').querySelectorAll('input')) inp.oninput = () => { t.troncos[+inp.dataset.i].v = inp.value; renderCalc(); renderMedW(); };
+  for (const sg of $('fStems').querySelectorAll('.seg')) for (const b of sg.querySelectorAll('button')) b.onclick = () => { t.troncos[+sg.dataset.i].t = b.dataset.t; renderStems(); };
+  for (const x of $('fStems').querySelectorAll('.x')) x.onclick = () => { t.troncos.splice(+x.dataset.i, 1); if (!t.troncos.length) t.troncos.push({v:'', t:S.proj?.medida||'CAP'}); renderStems(); };
+  renderCalc();
+}
+$('fAddStem').onclick = () => { const t = S.ed; t.troncos.push({v:'', t: t.troncos.at(-1)?.t || S.proj?.medida || 'CAP'}); renderStems(); const ins = $('fStems').querySelectorAll('input'); ins[ins.length-1].focus(); };
+function renderCalc(){ const c = calc(S.ed); $('fCalc').innerHTML = `<div><span class="muted">DAP equivalente</span><b>${fmt(c.deq,2)} cm</b></div><div><span class="muted">Área basal</span><b>${fmt(c.ab,1)} cm²</b></div><div><span class="muted">Troncos</span><b>${c.n}</b></div>`; }
+function renderMedW(){ const w = avisos({...colher(), troncos:S.ed.troncos}); $('fMedW').textContent = w.length ? '⚠ ' + w.join('; ') : ''; }
+for (const id of ['fAlt','fFus','fCop']) $(id).oninput = renderMedW;
+function renderFito(){
+  $('fFito').innerHTML = FITO.map(f => `<button class="chip ${S.ed.fito===f?'on':''}" data-f="${f}">${f}</button>`).join('');
+  for (const b of $('fFito').querySelectorAll('button')) b.onclick = () => { S.ed.fito = S.ed.fito === b.dataset.f ? '' : b.dataset.f; renderFito(); };
+  $('fObsQ').innerHTML = OBSQ.map(o => `<button class="chip" data-o="${esc(o)}">+ ${esc(o)}</button>`).join('');
+  for (const b of $('fObsQ').querySelectorAll('button')) b.onclick = () => { const v = $('fObs').value.trim(); $('fObs').value = v ? v + '; ' + b.dataset.o : b.dataset.o; };
+}
+
+/* ---------- GPS ---------- */
+const G = { watch:null, best:null, t0:0 };
+function gpsUI(){
+  const on = G.watch != null, b = G.best;
+  $('gBtn').textContent = on ? 'Parar GPS' : 'Ligar GPS';
+  $('gFix').disabled = !b;
+  const dot = $('gDot'); dot.className = 'dot' + (b ? (b.acc <= 5 ? ' ok' : b.acc <= 15 ? ' med' : ' bad') : '');
+  $('gTxt').textContent = on ? (b ? `± ${Math.round(b.acc)} m · melhorando…` : 'procurando satélites…') : (b ? `ponto fixado ± ${Math.round(b.acc)} m` : 'GPS parado');
+}
+function gpsStart(){
+  if (!('geolocation' in navigator)) return toast('Este navegador não tem GPS');
+  gpsStop(true); G.best = null; G.t0 = Date.now();
+  G.watch = navigator.geolocation.watchPosition(p => {
+    const c = {lat:+p.coords.latitude.toFixed(7), lon:+p.coords.longitude.toFixed(7), acc:p.coords.accuracy};
+    // andou desde a melhor leitura? recomeça a média a partir da posição nova
+    const dist = G.best ? Math.hypot((c.lat - G.best.lat) * 111320, (c.lon - G.best.lon) * 111320 * Math.cos(c.lat * Math.PI / 180)) : 0;
+    if (!G.best || dist > 1.5 * Math.max(G.best.acc, c.acc, 3) || c.acc <= G.best.acc){ G.best = c; aplicarGps(c); }
+    gpsUI();
+  }, e => { if (e.code === 1){ toast('Permissão de localização negada: libere nas configurações do navegador', 5000); gpsStop(); } else $('gTxt').textContent = G.best ? `± ${Math.round(G.best.acc)} m · sinal oscilando…` : 'sem sinal ainda…'; }, {enableHighAccuracy:true, maximumAge:0, timeout:60000});
+  gpsUI();
+}
+function aplicarGps(c){ if (!S.ed) return; $('fLat').value = c.lat; $('fLon').value = c.lon; S.ed.acc = c.acc; S.ed.gps = 'GPS'; $('fGpsSrc').textContent = `Coordenada: GPS (± ${Math.round(c.acc)} m)`; }
+function gpsStop(keep){ if (G.watch != null){ navigator.geolocation.clearWatch(G.watch); G.watch = null; } if (!keep) gpsUI(); }
+function gpsFixar(){ if (G.best) aplicarGps(G.best); gpsStop(); toast(`Ponto fixado (± ${Math.round(G.best?.acc ?? 0)} m)`); }
+$('gBtn').onclick = () => G.watch != null ? gpsStop() : gpsStart();
+$('gFix').onclick = gpsFixar;
+$('gAuto').checked = LS.get('cadarb_gauto', true);
+$('gAuto').onchange = () => LS.set('cadarb_gauto', $('gAuto').checked);
+$('fCoord').oninput = () => { const m = $('fCoord').value.match(/(-?\d{1,3}[.,]\d+)\s*[,;\s]\s*(-?\d{1,3}[.,]\d+)/); if (m){ gpsStop(); $('fLat').value = num(m[1]); $('fLon').value = num(m[2]); S.ed.gps = 'colada'; S.ed.acc = null; $('fGpsSrc').textContent = 'Coordenada: colada'; } };
+for (const id of ['fLat','fLon']) $(id).addEventListener('input', () => { if (S.ed){ S.ed.gps = 'digitada'; S.ed.acc = null; $('fGpsSrc').textContent = 'Coordenada: digitada'; } });
+
+/* ---------- fotos ---------- */
+const urlCache = new Map();
+async function fotoUrl(id){ if (urlCache.has(id)) return urlCache.get(id); const f = await DB.get('fotos', id); if (!f) return null; const u = URL.createObjectURL(f.blob); urlCache.set(id, u); return u; }
+async function renderFotos(){
+  const fs = S.ed.fotos, box = $('fFotos');
+  box.innerHTML = fs.map((f,i) => `<figure><img data-id="${esc(f.id)}" alt="Foto ${i+1}"><figcaption>${i+1}</figcaption><button class="x" data-i="${i}" aria-label="Remover foto">×</button></figure>`).join('');
+  for (const img of box.querySelectorAll('img')) fotoUrl(img.dataset.id).then(u => { if (u) img.src = u; });
+  for (const x of box.querySelectorAll('.x')) x.onclick = () => { const f = fs.splice(+x.dataset.i, 1)[0]; if (S.ed._fotosNovas.includes(f.id)){ DB.del('fotos', f.id); S.ed._fotosNovas = S.ed._fotosNovas.filter(i => i !== f.id); } else S.ed._fotosDel.push(f.id); renderFotos(); };
+}
+function descartarFotosNovas(){ if (S.ed) for (const id of S.ed._fotosNovas) DB.del('fotos', id).catch(()=>{}); }
+function exifGps(buf){
+  try {
+    const v = new DataView(buf); if (v.getUint16(0) !== 0xFFD8) return null;
+    let o = 2;
+    while (o < v.byteLength - 4){
+      const m = v.getUint16(o), len = v.getUint16(o+2);
+      if (m === 0xFFE1 && v.getUint32(o+4) === 0x45786966){
+        const t = o + 10, le = v.getUint16(t) === 0x4949;
+        const u16 = p => v.getUint16(p, le), u32 = p => v.getUint32(p, le);
+        const ifd0 = t + u32(t+4); let gpsOff = null;
+        for (let i = 0, n = u16(ifd0); i < n; i++){ const e = ifd0 + 2 + i*12; if (u16(e) === 0x8825) gpsOff = t + u32(e+8); }
+        if (gpsOff == null) return null;
+        const g = {};
+        for (let i = 0, n = u16(gpsOff); i < n; i++){
+          const e = gpsOff + 2 + i*12, tag = u16(e);
+          if (tag === 1 || tag === 3) g[tag] = String.fromCharCode(v.getUint8(e+8));
+          if (tag === 2 || tag === 4){ const p = t + u32(e+8), r = k => u32(p+k*8)/u32(p+k*8+4); g[tag] = r(0) + r(1)/60 + r(2)/3600; }
+        }
+        if (g[2] == null || g[4] == null) return null;
+        const lat = g[2] * (g[1] === 'S' ? -1 : 1), lon = g[4] * (g[3] === 'W' ? -1 : 1);
+        return (lat || lon) ? {lat:+lat.toFixed(6), lon:+lon.toFixed(6)} : null;
+      }
+      if ((m & 0xFF00) !== 0xFF00) break; o += 2 + len;
+    }
+  } catch {}
+  return null;
+}
+async function comprimir(file){
+  try {
+    const bmp = await createImageBitmap(file); const k = Math.min(1, 1600 / Math.max(bmp.width, bmp.height));
+    const c = document.createElement('canvas'); c.width = Math.round(bmp.width*k); c.height = Math.round(bmp.height*k);
+    c.getContext('2d').drawImage(bmp, 0, 0, c.width, c.height);
+    return await new Promise(r => c.toBlob(b => r(b || file), 'image/jpeg', 0.82));
+  } catch { return file; }
+}
+async function addFotos(files){
+  const t = S.ed; if (!t) return;
+  for (const file of files){
+    toast('Processando foto…', 1200);
+    try {
+      const gps = exifGps(await file.slice(0, 256*1024).arrayBuffer());
+      if (gps && !$('fLat').value && !$('fLon').value){ $('fLat').value = gps.lat; $('fLon').value = gps.lon; t.gps = 'da foto (EXIF)'; t.acc = null; $('fGpsSrc').textContent = 'Coordenada: da foto (EXIF)'; }
+      const blob = await comprimir(file), id = uid();
+      if (!(await guardar('fotos', {id, arv:t.id, pid:S.pid, blob, em:Date.now()}))) continue;
+      t.fotos.push({id}); t._fotosNovas.push(id);
+    } catch { toast('Não foi possível ler a foto'); }
+    renderFotos();
+  }
+}
+$('fCam').onchange = e => { addFotos([...e.target.files]); e.target.value = ''; };
+$('fGal').onchange = e => { addFotos([...e.target.files]); e.target.value = ''; };
+
+/* ---------- salvar / excluir ---------- */
+async function salvar(prox){
+  const t = S.ed, d = colher();
+  if (!d.placa) return toast('Informe a placa');
+  if (G.watch != null && G.best) aplicarGps(G.best);
+  gpsStop();
+  const reg = {...d, lat:num($('fLat').value), lon:num($('fLon').value), acc:t.acc ?? null, gps:t.gps||'', id:t.id, pid:S.pid, atualizado:Date.now()};
+  if (!(await guardar('arvores', reg))) return;
+  for (const id of t._fotosDel) DB.del('fotos', id).catch(()=>{});
+  const i = S.arv.findIndex(a => a.id === t.id); if (i < 0) S.arv.push(reg); else S.arv[i] = reg;
+  if (d.esp){ S.ultEsp = [d.esp, ...S.ultEsp.filter(k => k !== d.esp)].slice(0,6); LS.set('cadarb_ult', S.ultEsp); }
+  toast(`Placa ${d.placa} salva`);
+  S.ed = null;
+  if (prox){ const n = num(d.placa); abrirFicha(null, {placa: n != null ? Math.max(n + 1, proxPlaca()) : proxPlaca()}); } else show('lista');
+}
+$('fSalvar').onclick = () => salvar(true);
+$('fSalvarS').onclick = () => salvar(false);
+$('fExcluir').onclick = () => dialog(`Excluir a placa ${S.ed.placa}?`, 'A ficha e as fotos dela serão apagadas deste celular.', [['Cancelar',null],['Excluir', async () => {
+  const t = S.ed; await DB.del('arvores', t.id); for (const f of [...t.fotos, ...t._fotosDel.map(id=>({id}))]) await DB.del('fotos', f.id).catch(()=>{});
+  S.arv = S.arv.filter(a => a.id !== t.id); S.ed = null; show('lista'); toast('Árvore excluída');
+}, 'del']]);
+
+/* ---------- mapa (Leaflet) ---------- */
+let MAP = null, camada = null, base = 'osm', bases = {}, eu = null;
+function renderMapa(){
+  const pts = S.arv.filter(t => t.lat != null && t.lon != null);
+  $('mapInfo').textContent = `${pts.length} de ${S.arv.length} árvores com coordenada. Toque num ponto para abrir a ficha. Sem internet, o fundo não carrega, mas os pontos aparecem.`;
+  if (!window.L){ $('map').textContent = 'Mapa indisponível'; return; }
+  if (!MAP){
+    MAP = L.map('map', {zoomControl:true, attributionControl:true, maxZoom:21});
+    bases.osm = L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {maxZoom:21, maxNativeZoom:19, attribution:'© OpenStreetMap'});
+    bases.sat = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', {maxZoom:21, maxNativeZoom:19, attribution:'Imagens © Esri'});
+    bases[base].addTo(MAP); MAP.setView([-23.55, -46.63], 12);
+  }
+  setTimeout(() => MAP.invalidateSize(), 50);
+  if (camada) camada.remove();
+  camada = L.layerGroup(ordena(pts).map(t => { const e = resolve(t.esp), c = t.fito==='morta' || norm(t.esp)==='individuo morto' ? 'x' : catOrig(e);
+    const m = L.circleMarker([t.lat, t.lon], {radius:7, color:'#fff', weight:1.5, fillColor:COR[c], fillOpacity:1});
+    if (pts.length <= 400) m.bindTooltip(String(t.placa), {permanent:true, direction:'right', className:'lbl', offset:[5,0]});
+    m.on('click', () => abrirFicha(t.id)); return m; })).addTo(MAP);
+  if (pts.length) MAP.fitBounds(L.latLngBounds(pts.map(t => [t.lat, t.lon])).pad(0.15), {maxZoom:19});
+}
+$('mBase').onclick = () => { if (!MAP) return; bases[base].remove(); base = base === 'osm' ? 'sat' : 'osm'; bases[base].addTo(MAP); $('mBase').textContent = base === 'osm' ? 'Satélite' : 'Mapa'; };
+$('mEu').onclick = () => { if (!MAP) return; navigator.geolocation.getCurrentPosition(p => { const ll = [p.coords.latitude, p.coords.longitude]; if (eu) eu.remove(); eu = L.layerGroup([L.circle(ll, {radius:p.coords.accuracy, color:'#1f6fd1', weight:1, fillOpacity:.15}), L.circleMarker(ll, {radius:6, color:'#fff', weight:2, fillColor:'#1f6fd1', fillOpacity:1})]).addTo(MAP); MAP.setView(ll, Math.max(MAP.getZoom(), 18)); }, () => toast('Sem localização'), {enableHighAccuracy:true, timeout:20000}); };
+
+/* ---------- exportar ---------- */
+function renderExp(){
+  const p = S.proj || {};
+  $('eInfo').textContent = `${p.nome||''} · ${(p.data||'').split('-').reverse().join('/')} · ${p.equipe||'sem equipe'} · medida padrão ${p.medida||'CAP'} · ${S.arv.length} árvores`;
+  infoBackup();
+}
+const linhas = () => ordena(S.arv).map(t => ({t, e:resolve(t.esp), c:calc(t)}));
+const NT = 24;
+function sheetData(){
+  const cad = [['Placa','Espécie','Nome Popular','Origem','Ameaça', ...Array.from({length:NT},(_,i)=>'DAP '+(i+1)), 'Área Basal Total (cm²)','DAP Equivalente (cm)','Altura','Fuste','Copa','Fitossanitário','Observações','Latitude','Longitude','Precisão GPS (m)','Nº fotos']];
+  const campo = [['Placa','Espécie','Altura (m)','Fuste (m)','Copa (m)','Fitossanitário','Observações', ...Array.from({length:NT},(_,i)=>'CAP '+(i+1)), 'DAP medido']];
+  for (const {t, e, c} of linhas()){
+    const pn = num(t.placa) ?? t.placa;
+    const d = c.d.map(x => +x.toFixed(2)); while (d.length < NT) d.push(null);
+    cad.push([pn, e ? e.n : (t.esp||''), e?.p||'', e?.o||'', e?.a||'', ...d.slice(0,NT), c.ab!=null?+c.ab.toFixed(2):null, c.deq!=null?+c.deq.toFixed(2):null, t.alt??null, t.fus??null, t.cop??null, t.fito||'', t.obs||'', t.lat??null, t.lon??null, t.acc!=null?Math.round(t.acc):null, (t.fotos||[]).length]);
+    const caps = []; let dm = null;
+    for (const s of t.troncos||[]){ if (s.t === 'DAP' && dm == null) dm = s.v; else caps.push(s.t === 'DAP' ? +(s.v*Math.PI).toFixed(1) : s.v); }
+    while (caps.length < NT) caps.push(null);
+    campo.push([pn, t.esp||'', t.alt??null, t.fus??null, t.cop??null, t.fito||'', t.obs||'', ...caps.slice(0,NT), dm]);
+  }
+  return {cad, campo};
+}
+function loadLib(src, glob){ return new Promise((res, rej) => { if (window[glob]) return res(window[glob]); const s = document.createElement('script'); s.src = src; s.onload = () => res(window[glob]); s.onerror = () => rej(new Error('não foi possível carregar ' + src)); document.head.appendChild(s); }); }
+const fname = (ext, nome) => `${(nome ?? S.proj?.nome ?? 'cadastro').replace(/[^\p{L}\p{N}]+/gu,'_')}_${(S.proj?.data||'').replace(/-/g,'')}.${ext}`;
+function baixar(filename, blob){ const u = URL.createObjectURL(blob); const a = document.createElement('a'); a.href = u; a.download = filename; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(u), 60000); toast('Arquivo salvo em Downloads'); }
+$('eXlsx').onclick = async () => {
+  try { const X = await loadLib('lib/xlsx.full.min.js', 'XLSX'); const {cad, campo} = sheetData(); const wb = X.utils.book_new();
+    X.utils.book_append_sheet(wb, X.utils.aoa_to_sheet(cad), 'cadastramento'); X.utils.book_append_sheet(wb, X.utils.aoa_to_sheet(campo), 'campo');
+    baixar(fname('xlsx'), new Blob([X.write(wb, {bookType:'xlsx', type:'array'})], {type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'}));
+  } catch(e){ toast(e.message || 'Erro ao gerar a planilha', 4000); }
+};
+$('eZip').onclick = async () => {
+  const all = linhas().flatMap(({t}) => (t.fotos||[]).map((f,i) => ({t, f, i})));
+  if (!all.length) return toast('Nenhuma foto neste levantamento');
+  try { const Z = await loadLib('lib/jszip.min.js', 'JSZip'); const z = new Z();
+    for (const {t, f, i} of all){ const r = await DB.get('fotos', f.id); if (r) z.file(`placa_${String(t.placa).padStart(3,'0')}_${i+1}.jpg`, r.blob); }
+    baixar(fname('zip').replace('.zip','_fotos.zip'), await z.generateAsync({type:'blob'}));
+  } catch(e){ toast(e.message || 'Erro ao gerar o zip', 4000); }
+};
+$('eKml').onclick = () => {
+  const pm = linhas().filter(({t}) => t.lat != null && t.lon != null).map(({t, e, c}) => `<Placemark><name>${esc(t.placa)}</name><description>${esc(e?e.n:t.esp)}${e?.p?' ('+esc(e.p)+')':''}; DAPeq ${c.deq!=null?c.deq.toFixed(1):'-'} cm; H ${esc(t.alt??'-')} m${t.fito?'; '+esc(t.fito):''}</description><Point><coordinates>${t.lon},${t.lat},0</coordinates></Point></Placemark>`);
+  if (!pm.length) return toast('Nenhuma árvore com coordenada');
+  baixar(fname('kml'), new Blob([`<?xml version="1.0" encoding="UTF-8"?><kml xmlns="http://www.opengis.net/kml/2.2"><Document><name>${esc(S.proj?.nome)}</name>${pm.join('')}</Document></kml>`], {type:'application/vnd.google-earth.kml+xml'}));
+};
+$('eImp').onchange = async ev => {
+  const file = ev.target.files[0]; ev.target.value = ''; if (!file) return;
+  try {
+    const X = await loadLib('lib/xlsx.full.min.js', 'XLSX'); const wb = X.read(await file.arrayBuffer());
+    const ws = wb.Sheets['campo'] || wb.Sheets[wb.SheetNames[0]]; const rows = X.utils.sheet_to_json(ws, {header:1, raw:true, defval:null});
+    const hi = rows.findIndex(r => r && r.some(v => norm(v) === 'placa')); if (hi < 0) return toast('Não achei a coluna “Placa”', 4000);
+    const H = rows[hi].map(norm), col = k => H.findIndex(h => h.startsWith(k));
+    const cP = col('placa'), cE = col('especie'), cA = col('altura'), cF = col('fuste'), cC = col('copa'), cS = col('fitossan'), cO = col('observa'), cLa = col('latitude'), cLo = col('longitude');
+    const cT = H.map((h,i) => (/^(cap|tronco) \d+/.test(h) ? i : -1)).filter(i => i >= 0), cD = H.findIndex(h => h === 'dap' || h.startsWith('dap medido'));
+    const med = S.proj?.medida || 'CAP', exist = new Set(S.arv.map(a => String(a.placa))), novos = [];
+    for (const r of rows.slice(hi+1)){
+      if (!r || r[cP] == null || r[cP] === '' || String(r[cP]).startsWith('ex')) continue;
+      const placa = String(r[cP]).trim(); if (exist.has(placa)) continue;
+      const troncos = cT.map(i => num(r[i])).filter(v => v != null).map(v => ({v, t:med}));
+      if (cD >= 0 && num(r[cD]) != null) troncos.push({v:num(r[cD]), t:'DAP'});
+      if (!((cE>=0 && r[cE]) || troncos.length || (cA>=0 && r[cA] != null))) continue;
+      novos.push({id:uid(), pid:S.pid, placa, esp: cE>=0 ? String(r[cE]||'').trim() : '', alt: cA>=0?num(r[cA]):null, fus: cF>=0?num(r[cF]):null, cop: cC>=0?num(r[cC]):null,
+        fito: cS>=0 && r[cS] ? String(r[cS]).trim() : '', obs: cO>=0 && r[cO] ? String(r[cO]).trim() : '', troncos, fotos:[], lat: cLa>=0?num(r[cLa]):null, lon: cLo>=0?num(r[cLo]):null, acc:null, gps: cLa>=0 && num(r[cLa])!=null ? 'importada' : '', atualizado:Date.now()});
+    }
+    if (!novos.length) return toast('Nada novo para importar', 3000);
+    dialog(`Importar ${novos.length} árvores?`, `Troncos das colunas CAP/Tronco entram como ${med} (medida padrão do levantamento); a coluna DAP medido entra como DAP.`, [['Cancelar',null],['Importar', async () => {
+      for (const d of novos){ if (!(await guardar('arvores', d))) break; S.arv.push(d); }
+      toast(`${novos.length} árvores importadas`); show('lista');
+    }, 'pri']]);
+  } catch(e){ toast('Erro ao ler a planilha: ' + (e.message||''), 4000); }
+};
+$('eEditP').onclick = () => { const p = S.proj; dialog('Editar levantamento', '', [['Cancelar',null],['Salvar', async () => {
+  const d = {...p, nome:$('xN').value.trim()||p.nome, data:$('xD').value, equipe:$('xE').value.trim(), medida:$('xM').value};
+  if (!(await guardar('projetos', d))) return false; Object.assign(p, d); await carregarProj(); S.proj = S.projetos.find(x => x.id === p.id); show('exp'); }, 'pri']],
+  `<label for="xN">Nome</label><input id="xN" value="${esc(p.nome)}"><label for="xD">Data</label><input id="xD" type="date" value="${esc(p.data)}"><label for="xE">Equipe</label><input id="xE" value="${esc(p.equipe||'')}"><label for="xM">Medida padrão</label><select id="xM"><option ${p.medida!=='DAP'?'selected':''}>CAP</option><option ${p.medida==='DAP'?'selected':''}>DAP</option></select>`); };
+$('eDelP').onclick = () => dialog('Excluir levantamento?', `Apaga “${S.proj?.nome}”, as ${S.arv.length} fichas e as fotos deste celular. Faça backup antes. Não dá para desfazer.`, [['Cancelar',null],['Excluir tudo', async () => {
+  for (const a of S.arv){ for (const f of a.fotos||[]) await DB.del('fotos', f.id).catch(()=>{}); await DB.del('arvores', a.id); }
+  await DB.del('projetos', S.pid); S.pid = null; S.proj = null; S.arv = []; await carregarProj(); show('proj'); }, 'del']]);
+
+/* ---------- backup ---------- */
+function infoBackup(){
+  const u = LS.get('cadarb_backup', 0), dias = u ? Math.floor((Date.now() - u) / 864e5) : null;
+  const txt = u ? `Último backup: ${new Date(u).toLocaleString('pt-BR', {dateStyle:'short', timeStyle:'short'})}${dias >= 1 ? ` (há ${dias} dia${dias>1?'s':''})` : ''}.` : 'Nenhum backup feito ainda.';
+  for (const id of ['bInfo','bInfoP']) if ($(id)) $(id).textContent = 'Os dados ficam só neste celular. ' + txt + ' Guarde o arquivo no Drive ou no computador.';
+}
+async function fazerBackup(){
+  try {
+    const Z = await loadLib('lib/jszip.min.js', 'JSZip'); const z = new Z();
+    const [projetos, arvores, extra, fotos] = await Promise.all(['projetos','arvores','extra','fotos'].map(s => DB.all(s)));
+    z.file('dados.json', JSON.stringify({app:'cadastro-arboreo', versao:1, em:new Date().toISOString(), projetos, arvores, extra, fotos:fotos.map(f => ({id:f.id, arv:f.arv, pid:f.pid, em:f.em}))}));
+    for (const f of fotos) z.file(`fotos/${f.id}.jpg`, f.blob);
+    toast('Gerando backup…', 4000);
+    const blob = await z.generateAsync({type:'blob'});
+    baixar(`backup_cadastro_arboreo_${new Date().toISOString().slice(0,16).replace(/[-:T]/g,'')}.zip`, blob);
+    LS.set('cadarb_backup', Date.now()); infoBackup();
+  } catch(e){ toast('Erro no backup: ' + (e.message||e), 5000); }
+}
+async function restaurar(file){
+  try {
+    const Z = await loadLib('lib/jszip.min.js', 'JSZip'); const z = await Z.loadAsync(file);
+    const d = JSON.parse(await z.file('dados.json').async('string'));
+    if (d.app !== 'cadastro-arboreo') return toast('Arquivo não é um backup deste app', 4000);
+    dialog('Restaurar backup?', `${d.projetos.length} levantamentos, ${d.arvores.length} árvores e ${d.fotos.length} fotos de ${new Date(d.em).toLocaleString('pt-BR')}. Registros com o mesmo código são substituídos; o resto fica como está.`, [['Cancelar',null],['Restaurar', async () => {
+      for (const p of d.projetos) await DB.put('projetos', p);
+      for (const a of d.arvores) await DB.put('arvores', a);
+      for (const e of d.extra||[]) await DB.put('extra', e);
+      let n = 0; for (const f of d.fotos){ const zf = z.file(`fotos/${f.id}.jpg`); if (zf){ await DB.put('fotos', {...f, blob:new Blob([await zf.async('arraybuffer')], {type:'image/jpeg'})}); if (++n % 20 === 0) toast(`Fotos ${n}/${d.fotos.length}`, 800); } }
+      S.extra = (await DB.all('extra')) || []; rebuildEsp(); await carregarProj(); S.pid = null; S.proj = null; show('proj'); toast('Backup restaurado');
+    }, 'pri']]);
+  } catch(e){ toast('Não foi possível ler o backup: ' + (e.message||e), 5000); }
+}
+$('bFazer').onclick = fazerBackup; $('bFazerP').onclick = fazerBackup;
+$('bRest').onchange = e => { const f = e.target.files[0]; e.target.value = ''; if (f) restaurar(f); };
+$('bRestP').onchange = e => { const f = e.target.files[0]; e.target.value = ''; if (f) restaurar(f); };
+
+/* ---------- início ---------- */
+async function init(){
+  S.ultEsp = LS.get('cadarb_ult', []);
+  try { idb = await openIdb(); } catch { const b = $('banner'); b.classList.remove('hide'); b.textContent = 'Este navegador não permite guardar dados (modo anônimo?). Abra no Chrome ou Safari normal.'; return; }
+  try { const r = await fetch('especies.json'); S.esp = await r.json(); } catch { S.esp = []; toast('Lista de espécies não carregou', 4000); }
+  S.extra = (await DB.all('extra')) || []; rebuildEsp();
+  await carregarProj(); renderProj();
+  try { if (navigator.storage?.persist && !(await navigator.storage.persisted())) await navigator.storage.persist(); } catch {}
+  try { const est = await navigator.storage?.estimate?.(); if (est) $('sync').textContent = `no celular · ${Math.round((est.usage||0)/1048576)} MB`; } catch {}
+  if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+}
+init();
+}
+</script>
+</body>
+</html>
