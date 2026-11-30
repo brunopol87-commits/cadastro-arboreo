@@ -1,5 +1,5 @@
 // Service worker: guarda o app no celular para funcionar sem internet.
-const V = 'cadarb-v3';
+const V = 'cadarb-v4';
 const SHELL = ['./', 'index.html', 'especies.json', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png',
   'lib/leaflet.js', 'lib/leaflet.css', 'lib/xlsx.full.min.js', 'lib/jszip.min.js'];
 self.addEventListener('install', e => { e.waitUntil(caches.open(V).then(c => c.addAll(SHELL)).then(() => self.skipWaiting())); });

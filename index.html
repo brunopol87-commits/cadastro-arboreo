@@ -180,7 +180,7 @@ nav.bar button.add{background:var(--ipe);color:#1b1b1b;font-size:16px}
         <label class="btn pri" id="lCam" style="display:inline-flex;align-items:center;margin:0;color:#fff">Câmera<input id="fCam" type="file" accept="image/*" capture="environment" class="hide"></label>
         <label class="btn" id="lGal" style="display:inline-flex;align-items:center;margin:0;color:var(--ink)"><span>Galeria</span><input id="fGal" type="file" accept="image/*" multiple class="hide"></label>
       </div>
-      <label class="muted" style="display:flex;gap:8px;align-items:center;margin:8px 0 0"><input type="checkbox" id="fCarimbo" style="width:22px;min-height:22px"> Carimbar fotos (bússola, UTM, direção, placa, data)</label>
+      <label class="muted" style="display:flex;gap:8px;align-items:center;margin:8px 0 0"><input type="checkbox" id="fCarimbo" style="width:22px;min-height:22px"> Carimbar fotos (bússola, UTM e direção)</label>
       <div class="muted" id="fHead" style="font-size:13px"></div>
       <div class="thumbs" id="fFotos"></div>
     </div>
@@ -582,29 +582,44 @@ function utm(lat, lon){
 function carimbar(ctx, W, H, info){
   const u = Math.max(W, H) / 1600, pad = 22*u;
   ctx.save(); ctx.textBaseline = 'alphabetic';
-  // rosa dos ventos (canto superior esquerdo): seta = direção da foto; letras giram com o norte
+  // rosa dos ventos (canto superior esquerdo): escala gira com o norte; o índice ciano no topo = direção da câmera
   if (info.head != null){
-    const R = 120*u, cx = pad + R, cy = pad + R;
-    ctx.globalAlpha = 0.85; ctx.lineWidth = 20*u; ctx.strokeStyle = 'rgba(70,70,70,0.75)';
-    ctx.beginPath(); ctx.arc(cx, cy, R - 10*u, 0, 2*Math.PI); ctx.stroke(); ctx.globalAlpha = 1;
-    ctx.font = `700 ${22*u}px sans-serif`; ctx.fillStyle = '#fff'; ctx.textAlign = 'center';
-    [['N',0],['E',90],['S',180],['W',270]].forEach(([l, ang]) => { const t = (ang - info.head) * Math.PI/180; ctx.fillText(l, cx + Math.sin(t)*(R - 10*u), cy - Math.cos(t)*(R - 10*u) + 8*u); });
-    ctx.fillStyle = '#1ec8e6'; ctx.beginPath(); ctx.moveTo(cx, cy - R + 30*u); ctx.lineTo(cx - 13*u, cy + 10*u); ctx.lineTo(cx + 13*u, cy + 10*u); ctx.closePath(); ctx.fill();
-    const tn = -info.head * Math.PI/180; ctx.strokeStyle = '#e53935'; ctx.lineWidth = 4*u; ctx.beginPath(); ctx.moveTo(cx, cy); ctx.lineTo(cx + Math.sin(tn)*(R - 34*u), cy - Math.cos(tn)*(R - 34*u)); ctx.stroke();
+    const R = 135*u, cx = pad + R + 6*u, cy = pad + R + 6*u, rot = d => (d - info.head) * Math.PI/180;
+    const pt = (d, r) => [cx + Math.sin(rot(d))*r, cy - Math.cos(rot(d))*r];
+    ctx.shadowColor = 'rgba(0,0,0,0.45)'; ctx.shadowBlur = 10*u;
+    ctx.fillStyle = 'rgba(15,20,18,0.55)'; ctx.beginPath(); ctx.arc(cx, cy, R, 0, 2*Math.PI); ctx.fill();
+    ctx.shadowBlur = 0;
+    ctx.strokeStyle = 'rgba(255,255,255,0.9)'; ctx.lineWidth = 2.5*u; ctx.beginPath(); ctx.arc(cx, cy, R, 0, 2*Math.PI); ctx.stroke();
+    // marcas a cada 5°, maiores a cada 30° e nos cardeais
+    ctx.lineCap = 'round';
+    for (let d = 0; d < 360; d += 5){
+      const len = d % 90 === 0 ? 20*u : d % 30 === 0 ? 13*u : 6*u;
+      const [x1, y1] = pt(d, R - 5*u), [x2, y2] = pt(d, R - 5*u - len);
+      ctx.strokeStyle = d === 0 ? '#ff5a4f' : 'rgba(255,255,255,' + (d % 30 === 0 ? 0.95 : 0.55) + ')';
+      ctx.lineWidth = (d % 90 === 0 ? 3.5 : d % 30 === 0 ? 2.5 : 1.5)*u;
+      ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke();
+    }
+    // letras: cardeais grandes, colaterais pequenas
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    [['N',0],['E',90],['S',180],['W',270]].forEach(([l, d]) => { const [x, y] = pt(d, R - 48*u); ctx.font = `800 ${30*u}px sans-serif`; ctx.fillStyle = l === 'N' ? '#ff5a4f' : '#ffffff'; ctx.fillText(l, x, y); });
+    [['NE',45],['SE',135],['SW',225],['NW',315]].forEach(([l, d]) => { const [x, y] = pt(d, R - 44*u); ctx.font = `700 ${16*u}px sans-serif`; ctx.fillStyle = 'rgba(255,255,255,0.75)'; ctx.fillText(l, x, y); });
+    // agulha do norte (vermelha) e do sul (branca), finas, no centro
+    const needle = (d, cor, r) => { const [tx, ty] = pt(d, r), [lx, ly] = pt(d - 90, 7*u), [rx, ry] = pt(d + 90, 7*u); ctx.fillStyle = cor; ctx.beginPath(); ctx.moveTo(tx, ty); ctx.lineTo(lx, ly); ctx.lineTo(rx, ry); ctx.closePath(); ctx.fill(); };
+    needle(0, '#ff5a4f', R - 78*u); needle(180, 'rgba(255,255,255,0.85)', R - 78*u);
+    ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(cx, cy, 5*u, 0, 2*Math.PI); ctx.fill();
+    // índice fixo da câmera no topo
+    ctx.fillStyle = '#22d3ee'; ctx.beginPath(); ctx.moveTo(cx, cy - R + 26*u); ctx.lineTo(cx - 13*u, cy - R - 10*u); ctx.lineTo(cx + 13*u, cy - R - 10*u); ctx.closePath(); ctx.fill();
+    ctx.strokeStyle = 'rgba(0,0,0,0.5)'; ctx.lineWidth = 1.5*u; ctx.stroke();
+    ctx.textBaseline = 'alphabetic';
   }
-  // textos (canto inferior direito e esquerdo)
+  // texto (canto inferior direito): UTM e direção
   const fs = 46*u, lh = fs*1.15; ctx.lineJoin = 'round';
   const txt = (s, x, y, al) => { ctx.textAlign = al; ctx.lineWidth = 7*u; ctx.strokeStyle = 'rgba(0,0,0,0.75)'; ctx.strokeText(s, x, y); ctx.fillStyle = '#fff'; ctx.fillText(s, x, y); };
   ctx.font = `700 ${fs}px sans-serif`;
-  const dir = [], esq = [];
+  const dir = [];
   if (info.utm) dir.push(`${info.utm.zona}${info.utm.banda} ${info.utm.E} ${info.utm.N}`);
   if (info.head != null) dir.push(`${Math.round(info.head)}° ${rumo(info.head)}`);
-  if (info.placa) esq.push(`Placa ${info.placa}`);
-  if (info.esp) esq.push(info.esp);
-  esq.push(info.data);
   dir.forEach((s, i) => txt(s, W - pad, H - pad - (dir.length - 1 - i)*lh, 'right'));
-  ctx.font = `700 ${fs*0.72}px sans-serif`;
-  esq.forEach((s, i) => txt(s, pad, H - pad - (esq.length - 1 - i)*lh*0.75 - (dir.length ? lh*dir.length + 6*u : 0), 'left'));
   ctx.restore();
 }
 async function comprimir(file, info){
