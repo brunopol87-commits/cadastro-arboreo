@@ -177,9 +177,11 @@ nav.bar button.add{background:var(--ipe);color:#1b1b1b;font-size:16px}
     <div class="card">
       <h3 style="margin-top:0">Fotos</h3>
       <div class="row">
-        <label class="btn pri" style="display:inline-flex;align-items:center;margin:0;color:#fff">Câmera<input id="fCam" type="file" accept="image/*" capture="environment" class="hide"></label>
-        <label class="btn" style="display:inline-flex;align-items:center;margin:0;color:var(--ink)">Galeria<input id="fGal" type="file" accept="image/*" multiple class="hide"></label>
+        <label class="btn pri" id="lCam" style="display:inline-flex;align-items:center;margin:0;color:#fff">Câmera<input id="fCam" type="file" accept="image/*" capture="environment" class="hide"></label>
+        <label class="btn" id="lGal" style="display:inline-flex;align-items:center;margin:0;color:var(--ink)"><span>Galeria</span><input id="fGal" type="file" accept="image/*" multiple class="hide"></label>
       </div>
+      <label class="muted" style="display:flex;gap:8px;align-items:center;margin:8px 0 0"><input type="checkbox" id="fCarimbo" style="width:22px;min-height:22px"> Carimbar fotos (bússola, UTM, direção, placa, data)</label>
+      <div class="muted" id="fHead" style="font-size:13px"></div>
       <div class="thumbs" id="fFotos"></div>
     </div>
 
@@ -413,6 +415,8 @@ function abrirFicha(id, base){
   renderEspRes(); renderStems(); renderFito(); renderFotos(); renderUlt(); chkPlaca(); renderMedW(); gpsUI();
   show('ficha'); fichaOrig = JSON.stringify(colher());
   if (!id && $('gAuto').checked) gpsStart();
+  if (typeof DeviceOrientationEvent === 'undefined' || typeof DeviceOrientationEvent.requestPermission !== 'function') bussola();
+  $('fHead').textContent = HEAD != null ? `Bússola: ${Math.round(HEAD)}° ${rumo(HEAD)}` : 'Bússola: aguardando sensor…';
   if (!id) setTimeout(() => $('fEsp').focus(), 60);
 }
 function colher(){
@@ -493,7 +497,7 @@ function gpsStart(){
 function aplicarGps(c){ if (!S.ed) return; $('fLat').value = c.lat; $('fLon').value = c.lon; S.ed.acc = c.acc; S.ed.gps = 'GPS'; $('fGpsSrc').textContent = `Coordenada: GPS (± ${Math.round(c.acc)} m)`; }
 function gpsStop(keep){ if (G.watch != null){ navigator.geolocation.clearWatch(G.watch); G.watch = null; } if (!keep) gpsUI(); }
 function gpsFixar(){ if (G.best) aplicarGps(G.best); gpsStop(); toast(`Ponto fixado (± ${Math.round(G.best?.acc ?? 0)} m)`); }
-$('gBtn').onclick = () => G.watch != null ? gpsStop() : gpsStart();
+$('gBtn').onclick = () => { bussola(); G.watch != null ? gpsStop() : gpsStart(); };
 $('gFix').onclick = gpsFixar;
 $('gAuto').checked = LS.get('cadarb_gauto', true);
 $('gAuto').onchange = () => LS.set('cadarb_gauto', $('gAuto').checked);
@@ -537,30 +541,112 @@ function exifGps(buf){
   } catch {}
   return null;
 }
-async function comprimir(file){
+/* ---------- bússola ---------- */
+let HEAD = null, headOn = false;
+function headingDe(a, b, g){
+  // direção para onde aponta a traseira do celular (câmera), a partir de alpha/beta/gamma (W3C)
+  const r = Math.PI/180, x = (b||0)*r, y = (g||0)*r, z = (a||0)*r;
+  const cX = Math.cos(x), cY = Math.cos(y), cZ = Math.cos(z), sX = Math.sin(x), sY = Math.sin(y), sZ = Math.sin(z);
+  const Vx = -cZ*sY - sZ*sX*cY, Vy = -sZ*sY + cZ*sX*cY;
+  let h = Math.atan(Vx/Vy); if (Vy < 0) h += Math.PI; else if (Vx < 0) h += 2*Math.PI;
+  return (h*180/Math.PI + 360) % 360;
+}
+function onOri(e){
+  let h = null;
+  if (typeof e.webkitCompassHeading === 'number') h = e.webkitCompassHeading;           // iPhone
+  else if (e.absolute && e.alpha != null) h = Math.abs(e.beta) > 25 ? headingDe(e.alpha, e.beta, e.gamma) : (360 - e.alpha) % 360;
+  if (h != null && isFinite(h)){ HEAD = h; if (S.view === 'ficha') $('fHead').textContent = `Bússola: ${Math.round(h)}° ${rumo(h)} (aponte a câmera para a árvore antes de tocar em Câmera)`; }
+}
+function bussola(){
+  if (headOn) return; headOn = true;
+  try { if (typeof DeviceOrientationEvent !== 'undefined' && typeof DeviceOrientationEvent.requestPermission === 'function') DeviceOrientationEvent.requestPermission().catch(() => {}); } catch {}
+  addEventListener('deviceorientationabsolute', onOri); addEventListener('deviceorientation', onOri);
+}
+const rumo = h => ['N','NE','E','SE','S','SW','W','NW'][Math.round(h/45) % 8];
+
+/* ---------- UTM (WGS84 ≈ SIRGAS 2000) ---------- */
+function utm(lat, lon){
+  const a = 6378137, f = 1/298.257223563, k0 = 0.9996, e2 = f*(2-f), ep2 = e2/(1-e2);
+  const zona = Math.floor((lon + 180)/6) + 1, lon0 = ((zona - 1)*6 - 180 + 3) * Math.PI/180;
+  const φ = lat*Math.PI/180, λ = lon*Math.PI/180;
+  const N = a/Math.sqrt(1 - e2*Math.sin(φ)**2), T = Math.tan(φ)**2, C = ep2*Math.cos(φ)**2, A = Math.cos(φ)*(λ - lon0);
+  const M = a*((1 - e2/4 - 3*e2**2/64 - 5*e2**3/256)*φ - (3*e2/8 + 3*e2**2/32 + 45*e2**3/1024)*Math.sin(2*φ) + (15*e2**2/256 + 45*e2**3/1024)*Math.sin(4*φ) - (35*e2**3/3072)*Math.sin(6*φ));
+  const E = k0*N*(A + (1 - T + C)*A**3/6 + (5 - 18*T + T**2 + 72*C - 58*ep2)*A**5/120) + 500000;
+  let Nn = k0*(M + N*Math.tan(φ)*(A**2/2 + (5 - T + 9*C + 4*C**2)*A**4/24 + (61 - 58*T + T**2 + 600*C - 330*ep2)*A**6/720));
+  if (lat < 0) Nn += 10000000;
+  const banda = 'CDEFGHJKLMNPQRSTUVWX'[Math.min(19, Math.max(0, Math.floor((lat + 80)/8)))];
+  return {zona, banda, E:Math.round(E), N:Math.round(Nn)};
+}
+
+/* ---------- carimbo ---------- */
+function carimbar(ctx, W, H, info){
+  const u = Math.max(W, H) / 1600, pad = 22*u;
+  ctx.save(); ctx.textBaseline = 'alphabetic';
+  // rosa dos ventos (canto superior esquerdo): seta = direção da foto; letras giram com o norte
+  if (info.head != null){
+    const R = 120*u, cx = pad + R, cy = pad + R;
+    ctx.globalAlpha = 0.85; ctx.lineWidth = 20*u; ctx.strokeStyle = 'rgba(70,70,70,0.75)';
+    ctx.beginPath(); ctx.arc(cx, cy, R - 10*u, 0, 2*Math.PI); ctx.stroke(); ctx.globalAlpha = 1;
+    ctx.font = `700 ${22*u}px sans-serif`; ctx.fillStyle = '#fff'; ctx.textAlign = 'center';
+    [['N',0],['E',90],['S',180],['W',270]].forEach(([l, ang]) => { const t = (ang - info.head) * Math.PI/180; ctx.fillText(l, cx + Math.sin(t)*(R - 10*u), cy - Math.cos(t)*(R - 10*u) + 8*u); });
+    ctx.fillStyle = '#1ec8e6'; ctx.beginPath(); ctx.moveTo(cx, cy - R + 30*u); ctx.lineTo(cx - 13*u, cy + 10*u); ctx.lineTo(cx + 13*u, cy + 10*u); ctx.closePath(); ctx.fill();
+    const tn = -info.head * Math.PI/180; ctx.strokeStyle = '#e53935'; ctx.lineWidth = 4*u; ctx.beginPath(); ctx.moveTo(cx, cy); ctx.lineTo(cx + Math.sin(tn)*(R - 34*u), cy - Math.cos(tn)*(R - 34*u)); ctx.stroke();
+  }
+  // textos (canto inferior direito e esquerdo)
+  const fs = 46*u, lh = fs*1.15; ctx.lineJoin = 'round';
+  const txt = (s, x, y, al) => { ctx.textAlign = al; ctx.lineWidth = 7*u; ctx.strokeStyle = 'rgba(0,0,0,0.75)'; ctx.strokeText(s, x, y); ctx.fillStyle = '#fff'; ctx.fillText(s, x, y); };
+  ctx.font = `700 ${fs}px sans-serif`;
+  const dir = [], esq = [];
+  if (info.utm) dir.push(`${info.utm.zona}${info.utm.banda} ${info.utm.E} ${info.utm.N}`);
+  if (info.head != null) dir.push(`${Math.round(info.head)}° ${rumo(info.head)}`);
+  if (info.placa) esq.push(`Placa ${info.placa}`);
+  if (info.esp) esq.push(info.esp);
+  esq.push(info.data);
+  dir.forEach((s, i) => txt(s, W - pad, H - pad - (dir.length - 1 - i)*lh, 'right'));
+  ctx.font = `700 ${fs*0.72}px sans-serif`;
+  esq.forEach((s, i) => txt(s, pad, H - pad - (esq.length - 1 - i)*lh*0.75 - (dir.length ? lh*dir.length + 6*u : 0), 'left'));
+  ctx.restore();
+}
+async function comprimir(file, info){
   try {
     const bmp = await createImageBitmap(file); const k = Math.min(1, 1600 / Math.max(bmp.width, bmp.height));
     const c = document.createElement('canvas'); c.width = Math.round(bmp.width*k); c.height = Math.round(bmp.height*k);
-    c.getContext('2d').drawImage(bmp, 0, 0, c.width, c.height);
-    return await new Promise(r => c.toBlob(b => r(b || file), 'image/jpeg', 0.82));
+    const ctx = c.getContext('2d'); ctx.drawImage(bmp, 0, 0, c.width, c.height);
+    if (info) carimbar(ctx, c.width, c.height, info);
+    return await new Promise(r => c.toBlob(b => r(b || file), 'image/jpeg', 0.85));
   } catch { return file; }
 }
-async function addFotos(files){
+let camHead = null;
+function infoCarimbo(file, daCamera){
+  if (!$('fCarimbo').checked) return null;
+  const lat = num($('fLat').value), lon = num($('fLon').value), e = resolve($('fEsp').value);
+  const quando = daCamera ? new Date() : new Date(file.lastModified || Date.now());
+  return { placa: $('fPlaca').value.trim(), esp: e ? (e.s || e.k) : $('fEsp').value.trim(),
+    utm: lat != null && lon != null ? utm(lat, lon) : null, head: daCamera ? camHead : null,
+    data: quando.toLocaleString('pt-BR', {dateStyle:'short', timeStyle:'short'}) };
+}
+async function addFotos(files, daCamera){
   const t = S.ed; if (!t) return;
   for (const file of files){
     toast('Processando foto…', 1200);
     try {
       const gps = exifGps(await file.slice(0, 256*1024).arrayBuffer());
       if (gps && !$('fLat').value && !$('fLon').value){ $('fLat').value = gps.lat; $('fLon').value = gps.lon; t.gps = 'da foto (EXIF)'; t.acc = null; $('fGpsSrc').textContent = 'Coordenada: da foto (EXIF)'; }
-      const blob = await comprimir(file), id = uid();
-      if (!(await guardar('fotos', {id, arv:t.id, pid:S.pid, blob, em:Date.now()}))) continue;
+      if (G.watch != null && G.best && !$('fLat').value) aplicarGps(G.best);
+      const info = infoCarimbo(file, daCamera);
+      const blob = await comprimir(file, info), id = uid();
+      if (!(await guardar('fotos', {id, arv:t.id, pid:S.pid, blob, em:Date.now(), rumo: info?.head ?? null}))) continue;
       t.fotos.push({id}); t._fotosNovas.push(id);
     } catch { toast('Não foi possível ler a foto'); }
     renderFotos();
   }
 }
-$('fCam').onchange = e => { addFotos([...e.target.files]); e.target.value = ''; };
-$('fGal').onchange = e => { addFotos([...e.target.files]); e.target.value = ''; };
+$('lCam').addEventListener('click', () => { bussola(); camHead = HEAD; });
+addEventListener('pointerdown', () => bussola(), {once:true});  // primeiro toque no app libera a bússola (exigência do iPhone/Chrome)
+$('fCarimbo').checked = LS.get('cadarb_carimbo', true);
+$('fCarimbo').onchange = () => LS.set('cadarb_carimbo', $('fCarimbo').checked);
+$('fCam').onchange = e => { addFotos([...e.target.files], true); e.target.value = ''; };
+$('fGal').onchange = e => { addFotos([...e.target.files], false); e.target.value = ''; };
 
 /* ---------- salvar / excluir ---------- */
 async function salvar(prox){
