@@ -415,7 +415,7 @@ function abrirFicha(id, base){
   renderEspRes(); renderStems(); renderFito(); renderFotos(); renderUlt(); chkPlaca(); renderMedW(); gpsUI();
   show('ficha'); fichaOrig = JSON.stringify(colher());
   if (!id && $('gAuto').checked) gpsStart();
-  if (typeof DeviceOrientationEvent === 'undefined' || typeof DeviceOrientationEvent.requestPermission !== 'function') bussola();
+  if (headPerm === 'granted') bussola();
   $('fHead').textContent = HEAD != null ? `Bússola: ${Math.round(HEAD)}° ${rumo(HEAD)}` : 'Bússola: aguardando sensor…';
   if (!id) setTimeout(() => $('fEsp').focus(), 60);
 }
@@ -563,10 +563,16 @@ function onOri(e){
   else if (e.absolute && e.alpha != null) h = Math.abs(e.beta) > 25 ? headingDe(e.alpha, e.beta, e.gamma) : (360 - e.alpha) % 360;
   if (h != null && isFinite(h)){ HEAD = h; if (S.view === 'ficha') $('fHead').textContent = `Bússola: ${Math.round(h)}° ${rumo(h)} (aponte a câmera para a árvore antes de tocar em Câmera)`; }
 }
+let headPerm = (typeof DeviceOrientationEvent === 'undefined' || typeof DeviceOrientationEvent.requestPermission !== 'function') ? 'granted' : 'pending';
 function bussola(){
-  if (headOn) return; headOn = true;
-  try { if (typeof DeviceOrientationEvent !== 'undefined' && typeof DeviceOrientationEvent.requestPermission === 'function') DeviceOrientationEvent.requestPermission().catch(() => {}); } catch {}
-  addEventListener('deviceorientationabsolute', onOri); addEventListener('deviceorientation', onOri);
+  if (!headOn){ headOn = true; addEventListener('deviceorientationabsolute', onOri); addEventListener('deviceorientation', onOri); }
+  // iPhone: a permissão só pode ser pedida dentro de um "click"/"touchend" (pointerdown não vale)
+  if (headPerm === 'pending'){
+    headPerm = 'asking';
+    try { DeviceOrientationEvent.requestPermission().then(r => { headPerm = r === 'granted' ? 'granted' : 'denied';
+      if (r !== 'granted') toast('Bússola sem permissão: no iPhone, apague o app da tela inicial e instale de novo, ou em Ajustes → Safari → Avançado → Dados de Sites, apague o site e reabra.', 7000); })
+      .catch(() => { headPerm = 'pending'; }); } catch { headPerm = 'pending'; }
+  }
 }
 const rumo = h => ['N','NE','E','SE','S','SW','W','NW'][Math.round(h/45) % 8];
 
@@ -663,7 +669,7 @@ async function addFotos(files, daCamera){
   }
 }
 $('lCam').addEventListener('click', () => { bussola(); camHead = HEAD; });
-addEventListener('pointerdown', () => bussola(), {once:true});  // primeiro toque no app libera a bússola (exigência do iPhone/Chrome)
+for (const ev of ['click','touchend']) addEventListener(ev, () => { if (headPerm === 'pending' || !headOn) bussola(); }, true);  // primeiro toque libera a bússola (iPhone exige click/touchend)
 $('fCarimbo').checked = LS.get('cadarb_carimbo', true);
 $('fCarimbo').onchange = () => LS.set('cadarb_carimbo', $('fCarimbo').checked);
 $('fCam').onchange = e => { addFotos([...e.target.files], true); e.target.value = ''; };
