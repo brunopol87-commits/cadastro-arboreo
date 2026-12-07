@@ -482,7 +482,7 @@ function gpsUI(){
   const dot = $('gDot'); dot.className = 'dot' + (b ? (b.acc <= 5 ? ' ok' : b.acc <= 15 ? ' med' : ' bad') : '');
   $('gTxt').textContent = on ? (b ? `± ${Math.round(b.acc)} m · melhorando…` : 'procurando satélites…') : (b ? `ponto fixado ± ${Math.round(b.acc)} m` : 'GPS parado');
 }
-function gpsStart(){
+function gpsStart(manual){
   if (!('geolocation' in navigator)) return toast('Este navegador não tem GPS');
   gpsStop(true); G.best = null; G.t0 = Date.now();
   G.watch = navigator.geolocation.watchPosition(p => {
@@ -491,13 +491,19 @@ function gpsStart(){
     const dist = G.best ? Math.hypot((c.lat - G.best.lat) * 111320, (c.lon - G.best.lon) * 111320 * Math.cos(c.lat * Math.PI / 180)) : 0;
     if (!G.best || dist > 1.5 * Math.max(G.best.acc, c.acc, 3) || c.acc <= G.best.acc){ G.best = c; aplicarGps(c); }
     gpsUI();
-  }, e => { if (e.code === 1){ toast('Permissão de localização negada: libere nas configurações do navegador', 5000); gpsStop(); } else $('gTxt').textContent = G.best ? `± ${Math.round(G.best.acc)} m · sinal oscilando…` : 'sem sinal ainda…'; }, {enableHighAccuracy:true, maximumAge:0, timeout:60000});
+  }, e => { if (e.code === 1){
+      // iPhone recusa o GPS iniciado sem toque na tela (ex.: depois de "Salvar e próxima"); não é falta de permissão
+      if (G.best) return;
+      gpsStop();
+      if (manual) toast('Localização recusada. iPhone: Ajustes → Privacidade → Serviços de Localização → Sites do Safari → “Durante o Uso”. Android: cadeado na barra de endereço → Localização.', 7000);
+      else $('gTxt').textContent = 'toque em “Ligar GPS”';
+    } else $('gTxt').textContent = G.best ? `± ${Math.round(G.best.acc)} m · sinal oscilando…` : 'sem sinal ainda…'; }, {enableHighAccuracy:true, maximumAge:0, timeout:60000});
   gpsUI();
 }
 function aplicarGps(c){ if (!S.ed) return; $('fLat').value = c.lat; $('fLon').value = c.lon; S.ed.acc = c.acc; S.ed.gps = 'GPS'; $('fGpsSrc').textContent = `Coordenada: GPS (± ${Math.round(c.acc)} m)`; }
 function gpsStop(keep){ if (G.watch != null){ navigator.geolocation.clearWatch(G.watch); G.watch = null; } if (!keep) gpsUI(); }
 function gpsFixar(){ if (G.best) aplicarGps(G.best); gpsStop(); toast(`Ponto fixado (± ${Math.round(G.best?.acc ?? 0)} m)`); }
-$('gBtn').onclick = () => { bussola(); G.watch != null ? gpsStop() : gpsStart(); };
+$('gBtn').onclick = () => { bussola(); G.watch != null ? gpsStop() : gpsStart(true); };
 $('gFix').onclick = gpsFixar;
 $('gAuto').checked = LS.get('cadarb_gauto', true);
 $('gAuto').onchange = () => LS.set('cadarb_gauto', $('gAuto').checked);
